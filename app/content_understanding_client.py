@@ -830,7 +830,7 @@ def create_or_update_custom_analyzer(
         "config": config,
         "fieldSchema": field_schema,
         "models": {
-            "completion": "gpt-4.1",  # Use gpt-4.1-mini for cost efficiency
+            "completion": settings.completion_deployment or "gpt-4.1",  # override with AZURE_CONTENT_UNDERSTANDING_COMPLETION_DEPLOYMENT
         },
     }
     

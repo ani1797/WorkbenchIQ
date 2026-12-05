@@ -1,0 +1,8 @@
+# Request for the platform repo (apps/workbenchiq.yaml there). scripts/deploy.sh reads the top-level keys.
+app: workbenchiq
+class: run
+tenant: mcap
+owner: aniaggarwal@MngEnvMCAP358470.onmicrosoft.com
+location: eastus2
+repo: ani1797/WorkbenchIQ
+review_on: 2027-03-01

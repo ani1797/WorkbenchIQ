@@ -301,6 +301,58 @@ WorkbenchIQ accelerates the daily work of underwriters and claims processors:
 
 ---
 
+## Run on the platform
+
+The app runs on the shared MCAP platform (Azure Container Apps, consumption plan) and is deployed with a Bicep
+deployment stack into `rg-workbenchiq-run`.
+
+| Piece | What |
+|---|---|
+| `ca-workbenchiq-web-run` | Next.js front end, 0.5 vCPU / 1 GiB, public ingress, scales to zero. Own cookie login; proxies `/api/*` to the api with the `X-API-Key` header. |
+| `ca-workbenchiq-api-run` | FastAPI backend, 1 vCPU / 2 GiB, **internal** ingress only, 0 to 1 replica, one gunicorn worker (timeout 600 s). |
+| storage account (`stwbiq...`) | Standard_LRS, shared-key access disabled, container `workbenchiq-data` created in Bicep (`AZURE_STORAGE_ALLOW_CREATE_CONTAINER=false`). Holds applications and uploaded files. |
+| `id-workbenchiq-run` | One user-assigned identity: AcrPull (shared registry), Storage Blob Data Contributor (own storage), Cognitive Services User + Contributor on the hub account `aif-hub-eastus2-35a54`. No keys anywhere. |
+| budget | USD 40 per month on the resource group, alerts at 80 % actual and 100 % forecast. |
+
+Models and Content Understanding (CU) come from the shared Foundry hub (`gpt-4.1` for analysis, `gpt-4.1-mini` for chat,
+Entra auth only). PostgreSQL/pgvector (RAG) and Bing grounding are **not** provisioned (`DATABASE_BACKEND=json`, `RAG_ENABLED=false`).
+
+### Deploy
+
+```bash
+az login
+export AZURE_SUBSCRIPTION_ID=<subscription id>            # passed to every az call
+export PLATFORM_ACR=<shared registry name>
+export PLATFORM_ACR_RESOURCE_GROUP=<its resource group>
+export PLATFORM_CONTAINER_APP_ENV_ID=<resource id of the shared Container Apps environment>
+bash scripts/deploy.sh
+```
+
+`deploy.sh` builds both images with `az acr build`, applies the stack, then runs
+`scripts/setup-content-understanding.sh` (sets the CU default model deployments on the hub account and creates the
+custom analyzers; skip with `SKIP_CU_SETUP=1`). It is idempotent. `API_KEY`, `AUTH_SECRET` and the demo login
+(`AUTH_USER_1`) are generated on the first run only and read back from the existing Container App secrets afterwards.
+The demo login is printed once on first deploy. Read it later with
+`az containerapp secret list -n ca-workbenchiq-web-run -g rg-workbenchiq-run --show-values`.
+
+`scripts/destroy.sh` deletes the stack with `--action-on-unmanage deleteAll`: **this wipes the storage account and all
+stored applications and files.** The platform-managed resource group is left in place. CU analyzers on the shared hub are not removed.
+
+### Things to know
+
+- **Request timeout.** Container Apps ingress closes requests after about 240 s, while gunicorn allows 600 s. Long
+  analyses (large documents, video) can therefore return a 504 through the web app even though the backend finishes.
+- **Policy edits are not persistent.** Policy/prompt CRUD writes to `prompts_root` (`UW_APP_PROMPTS_ROOT`, default `prompts/`
+  inside the image). Edits are lost on restart or redeploy; durable changes belong in the git-tracked `prompts/` files.
+  Applications themselves are stored in blob storage and survive.
+- **Cold start.** Both apps scale to zero, so the first request after idle takes some seconds.
+- **CU analyzers are shared.** Analyzer IDs are hard-coded in `app/personas.py` (for example `underwritingAnalyzer`,
+  `mortgageDocAnalyzer`) and live on the shared hub account, so another app using the same IDs would collide. The custom
+  analyzers' completion model can be changed with `AZURE_CONTENT_UNDERSTANDING_COMPLETION_DEPLOYMENT`.
+- **Keyless OpenAI.** With `AZURE_OPENAI_USE_AZURE_AD=true` no API key is needed, and the deployment name defaults to the
+  model name. The Azure OpenAI API version is set with `AZURE_OPENAI_API_VERSION` (stack parameter `openAiApiVersion`).
+- Estimated cost: about USD 15 per month (storage, ingress and active seconds on consumption; not measured).
+
 ## Prerequisites
 
 - **Python 3.10+** - Backend runtime
