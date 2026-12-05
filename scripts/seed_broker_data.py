@@ -581,6 +581,10 @@ def create_travelers_carrier_profile():
 
 def main():
     """Seed all demo data."""
+    # Use the configured storage provider (Azure Blob in the cloud, local files otherwise). Without this the broker
+    # storage falls back to the container's local disk and the data is lost when the job ends.
+    from app.storage_providers import init_storage_provider, StorageSettings
+    init_storage_provider(StorageSettings.from_env())
     storage = BrokerStorage()
     
     print("🌱 Seeding Commercial Brokerage demo data...\n")

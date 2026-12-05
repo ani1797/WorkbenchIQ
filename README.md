@@ -353,6 +353,10 @@ stored applications and files.** The platform-managed resource group is left in 
   model name. The Azure OpenAI API version is set with `AZURE_OPENAI_API_VERSION` (stack parameter `openAiApiVersion`).
 - Estimated cost: about USD 15 per month (storage, ingress and active seconds on consumption; not measured).
 
+### Demo data
+
+`scripts/deploy.sh` loads the demo data on the first deploy through a one-shot Container Apps job (`job-workbenchiq-seed`, same image and identity as the api): 3 customer profiles with 9 applications across the personas, and the commercial brokerage set (2 clients, a submission with 3 quotes, 3 carriers). The seed scripts use fixed ids, so `SEED=1 scripts/deploy.sh` loads it again and overwrites only the seeded records. The job logs are in the shared Log Analytics workspace (`ContainerAppConsoleLogs_CL`); `az containerapp job logs show` crashes on Windows consoles with emoji output.
+
 ## Prerequisites
 
 - **Python 3.10+** - Backend runtime

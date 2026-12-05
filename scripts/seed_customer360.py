@@ -94,9 +94,15 @@ def _upload_customers_to_blob(storage_root: str, settings) -> None:
     """Upload customer profile/journey/risk JSON files to Azure Blob Storage."""
     from azure.storage.blob import BlobServiceClient
 
+    # Account key when one is configured, otherwise Entra (managed identity in Azure, `az login` locally).
+    credential = settings.azure_account_key
+    if not credential:
+        from azure.identity import DefaultAzureCredential
+
+        credential = DefaultAzureCredential()
     blob_service = BlobServiceClient(
         account_url=f"https://{settings.azure_account_name}.blob.core.windows.net",
-        credential=settings.azure_account_key,
+        credential=credential,
     )
     container = blob_service.get_container_client(settings.azure_container_name)
 

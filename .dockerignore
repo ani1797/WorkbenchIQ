@@ -10,7 +10,11 @@ data
 docs
 specs
 tests
-scripts
+scripts/*
+!scripts/seed_customer360.py
+!scripts/seed_broker_data.py
+!scripts/seed_broker_demo.py
+!scripts/seed_data
 *.png
 *.env
 .env*

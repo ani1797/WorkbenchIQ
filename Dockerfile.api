@@ -7,6 +7,9 @@ RUN pip install -r requirements.txt
 COPY api_server.py .
 COPY app/ app/
 COPY prompts/ prompts/
+# Demo data loaders (run by the seed job, and by POST /api/customers/seed).
+COPY scripts/seed_customer360.py scripts/seed_broker_data.py scripts/seed_broker_demo.py scripts/
+COPY scripts/seed_data/ scripts/seed_data/
 EXPOSE 8000
 # One worker: the Container App is capped at one replica and keeps state in blob storage.
 CMD ["gunicorn", "-w", "1", "-k", "uvicorn.workers.UvicornWorker", "-b", "0.0.0.0:8000", "--timeout", "600", "api_server:app"]

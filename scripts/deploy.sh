@@ -5,6 +5,7 @@
 #   PLATFORM_ACR, PLATFORM_ACR_RESOURCE_GROUP, PLATFORM_CONTAINER_APP_ENV_ID
 # Optional: AZURE_SUBSCRIPTION_ID (passed to every az call; never runs `az account set`),
 #   IMAGE_TAG (skip nothing, just names the images), SKIP_CU_SETUP=1 (skip Content Understanding defaults/analyzers),
+#   SEED=1 (load the demo data again; by default it is loaded on the first deploy only),
 #   BUDGET_EMAIL (defaults to the owner in .platform/request.yaml), OPENAI_API_VERSION.
 #
 # Secrets (API_KEY, AUTH_SECRET, the demo login) are generated with `openssl rand` on the first deploy only
@@ -89,6 +90,21 @@ az stack group create --name "$STACK" --resource-group "$RG" \
 # --- Content Understanding defaults + analyzers (one-time, idempotent) --------------------------
 if [ "${SKIP_CU_SETUP:-0}" != "1" ]; then
   bash scripts/setup-content-understanding.sh || echo "WARNING: Content Understanding setup failed; re-run scripts/setup-content-understanding.sh" >&2
+fi
+
+# --- demo data (first deploy, or SEED=1) --------------------------------------------------------
+SEED_JOB="job-${APP}-seed"
+if [ "${SEED:-auto}" = "1" ] || { [ "${SEED:-auto}" = "auto" ] && [ -z "$(az containerapp job execution list --name "$SEED_JOB" --resource-group "$RG" --query '[0].name' -o tsv 2>/dev/null | tr -d '\r')" ]; }; then
+  exec_name="$(az containerapp job start --name "$SEED_JOB" --resource-group "$RG" --query name -o tsv | tr -d '\r')"
+  echo "Seeding demo data ($SEED_JOB execution $exec_name)"
+  for _ in $(seq 1 60); do
+    st="$(az containerapp job execution show --name "$SEED_JOB" --resource-group "$RG" --job-execution-name "$exec_name" --query properties.status -o tsv | tr -d '\r')"
+    case "$st" in
+      Succeeded) echo "  seed: Succeeded"; break ;;
+      Failed|Stopped|Degraded) echo "  seed: $st (az containerapp job logs show -n $SEED_JOB -g $RG --execution $exec_name --container seed)" >&2; break ;;
+    esac
+    sleep 10
+  done
 fi
 
 URL="$(az stack group show --name "$STACK" --resource-group "$RG" --query "outputs.appUrl.value" -o tsv | tr -d '\r')"

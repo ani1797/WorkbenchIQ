@@ -146,6 +146,30 @@ var appIdentity = {
   }
 }
 
+// Settings shared by the api and the one-shot seed job.
+var apiEnv = [
+      { name: 'APP_NAME', value: appName }
+      { name: 'AZURE_CLIENT_ID', value: identity.properties.clientId }
+      { name: 'API_KEY', secretRef: 'api-key' }
+      { name: 'AZURE_CONTENT_UNDERSTANDING_ENDPOINT', value: contentUnderstandingEndpoint }
+      { name: 'AZURE_CONTENT_UNDERSTANDING_USE_AZURE_AD', value: 'true' }
+      { name: 'AZURE_CONTENT_UNDERSTANDING_API_VERSION', value: '2025-11-01' }
+      { name: 'AZURE_OPENAI_ENDPOINT', value: openAiEndpoint }
+      { name: 'AZURE_OPENAI_USE_AZURE_AD', value: 'true' }
+      { name: 'AZURE_OPENAI_DEPLOYMENT_NAME', value: analysisDeployment }
+      { name: 'AZURE_OPENAI_MODEL_NAME', value: analysisDeployment }
+      { name: 'AZURE_OPENAI_CHAT_DEPLOYMENT_NAME', value: chatDeployment }
+      { name: 'AZURE_OPENAI_CHAT_MODEL_NAME', value: chatDeployment }
+      { name: 'AZURE_OPENAI_API_VERSION', value: openAiApiVersion }
+      { name: 'STORAGE_BACKEND', value: 'azure_blob' }
+      { name: 'AZURE_STORAGE_AUTH_MODE', value: 'default' }
+      { name: 'AZURE_STORAGE_ACCOUNT_NAME', value: storage.name }
+      { name: 'AZURE_STORAGE_CONTAINER_NAME', value: containerName }
+      { name: 'AZURE_STORAGE_ALLOW_CREATE_CONTAINER', value: 'false' }
+      { name: 'DATABASE_BACKEND', value: 'json' }
+      { name: 'RAG_ENABLED', value: 'false' }
+]
+
 // Backend: internal ingress only, single replica, single gunicorn worker.
 resource api 'Microsoft.App/containerApps@2024-03-01' = {
   name: 'ca-${appName}-api-${appClass}'
@@ -174,34 +198,55 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
             cpu: json('1.0')
             memory: '2Gi'
           }
-          env: [
-            { name: 'APP_NAME', value: appName }
-            { name: 'AZURE_CLIENT_ID', value: identity.properties.clientId }
-            { name: 'API_KEY', secretRef: 'api-key' }
-            { name: 'AZURE_CONTENT_UNDERSTANDING_ENDPOINT', value: contentUnderstandingEndpoint }
-            { name: 'AZURE_CONTENT_UNDERSTANDING_USE_AZURE_AD', value: 'true' }
-            { name: 'AZURE_CONTENT_UNDERSTANDING_API_VERSION', value: '2025-11-01' }
-            { name: 'AZURE_OPENAI_ENDPOINT', value: openAiEndpoint }
-            { name: 'AZURE_OPENAI_USE_AZURE_AD', value: 'true' }
-            { name: 'AZURE_OPENAI_DEPLOYMENT_NAME', value: analysisDeployment }
-            { name: 'AZURE_OPENAI_MODEL_NAME', value: analysisDeployment }
-            { name: 'AZURE_OPENAI_CHAT_DEPLOYMENT_NAME', value: chatDeployment }
-            { name: 'AZURE_OPENAI_CHAT_MODEL_NAME', value: chatDeployment }
-            { name: 'AZURE_OPENAI_API_VERSION', value: openAiApiVersion }
-            { name: 'STORAGE_BACKEND', value: 'azure_blob' }
-            { name: 'AZURE_STORAGE_AUTH_MODE', value: 'default' }
-            { name: 'AZURE_STORAGE_ACCOUNT_NAME', value: storage.name }
-            { name: 'AZURE_STORAGE_CONTAINER_NAME', value: containerName }
-            { name: 'AZURE_STORAGE_ALLOW_CREATE_CONTAINER', value: 'false' }
-            { name: 'DATABASE_BACKEND', value: 'json' }
-            { name: 'RAG_ENABLED', value: 'false' }
-          ]
+          env: apiEnv
         }
       ]
       scale: {
         minReplicas: 0
         maxReplicas: 1
       }
+    }
+  }
+  dependsOn: [acrPull, hubAccess, blobRole, container]
+}
+
+// One-shot job that loads the demo data (3 customer profiles with 9 applications, and the commercial brokerage demo set)
+// into blob storage. deploy.sh starts it on the first deploy; start it again with `SEED=1 scripts/deploy.sh`. The seed
+// scripts use fixed ids, so running it twice overwrites the seeded records and leaves other records alone.
+resource seedJob 'Microsoft.App/jobs@2024-03-01' = {
+  name: 'job-${appName}-seed'
+  location: location
+  tags: tags
+  identity: appIdentity
+  properties: {
+    environmentId: containerAppEnvironmentId
+    configuration: {
+      triggerType: 'Manual'
+      replicaTimeout: 900
+      replicaRetryLimit: 0
+      manualTriggerConfig: {
+        parallelism: 1
+        replicaCompletionCount: 1
+      }
+      registries: registries
+      secrets: [
+        { name: 'api-key', value: apiKey }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'seed'
+          image: apiImage
+          command: [ 'sh', '-c' ]
+          args: [ 'python scripts/seed_customer360.py && python scripts/seed_broker_data.py' ]
+          resources: {
+            cpu: json('0.5')
+            memory: '1Gi'
+          }
+          env: apiEnv
+        }
+      ]
     }
   }
   dependsOn: [acrPull, hubAccess, blobRole, container]
