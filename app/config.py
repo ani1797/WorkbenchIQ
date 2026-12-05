@@ -215,7 +215,7 @@ def load_settings() -> Settings:
     oa = OpenAISettings(
         endpoint=os.getenv("AZURE_OPENAI_ENDPOINT", "").rstrip("/"),
         api_key=os.getenv("AZURE_OPENAI_API_KEY", ""),
-        deployment_name=os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME", ""),
+        deployment_name=os.getenv("AZURE_OPENAI_DEPLOYMENT_NAME") or os.getenv("AZURE_OPENAI_MODEL_NAME", "gpt-4.1"),
         api_version=os.getenv("AZURE_OPENAI_API_VERSION", "2024-10-21"),
         model_name=os.getenv("AZURE_OPENAI_MODEL_NAME", "gpt-4.1"),
         use_azure_ad=os.getenv("AZURE_OPENAI_USE_AZURE_AD", "true").lower() == "true",
@@ -299,10 +299,12 @@ def validate_settings(settings: Settings) -> List[str]:
     # OpenAI
     if not settings.openai.endpoint:
         errors.append("AZURE_OPENAI_ENDPOINT is not set.")
-    if not settings.openai.api_key:
-        errors.append("AZURE_OPENAI_API_KEY is not set.")
-    if not settings.openai.deployment_name:
-        errors.append("AZURE_OPENAI_DEPLOYMENT_NAME is not set.")
+    # Keyless (Entra ID) auth needs no API key; the deployment name falls back to the model name.
+    if not settings.openai.use_azure_ad:
+        if not settings.openai.api_key:
+            errors.append("AZURE_OPENAI_API_KEY is not set (required unless AZURE_OPENAI_USE_AZURE_AD=true).")
+        if not settings.openai.deployment_name:
+            errors.append("AZURE_OPENAI_DEPLOYMENT_NAME is not set.")
 
     # App
     if not settings.app.storage_root:

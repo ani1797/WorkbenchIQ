@@ -389,3 +389,5 @@ content-understanding-samples/
 .gitattributes
 backend-logs/
 broker-dashboard.yaml
+.azure/
+*.secret

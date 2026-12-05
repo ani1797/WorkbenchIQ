@@ -341,7 +341,7 @@ AUTO_CLAIMS_VIDEO_ANALYZER_SCHEMA = {
         # Video Metadata
         "VideoDuration": {
             "type": "string",
-            "method": "extract",
+            "method": "generate",
             "description": "Total video duration",
         },
         "VideoSource": {
@@ -426,7 +426,7 @@ AUTO_CLAIMS_VIDEO_ANALYZER_SCHEMA = {
         # Audio/Transcript
         "Transcript": {
             "type": "string",
-            "method": "extract",
+            "method": "generate",
             "description": "Transcript of any speech in the video",
         },
         "SignificantSounds": {
